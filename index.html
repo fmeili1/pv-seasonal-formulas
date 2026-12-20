@@ -106,6 +106,9 @@
   </table>
   <p class="small muted" id="d0note"></p>
 
+  <h3>Year summary (clear-sky)</h3>
+  <div class="cards" id="yearCards"></div>
+
   <h3>Equivalent single virtual array</h3>
   <div class="cards">
     <div class="card"><div class="u">Array power</div><div class="v" id="rPow">–</div><div class="u" id="rPowW"></div></div>
@@ -306,6 +309,7 @@ function calculate() {
     $('rAzNote').textContent = tp ? 'tilt too flat to determine an azimuth' : 'enter the peak time to get it';
   }
   $('results').hidden = false;
+  updateYearSummary();
   updateDay();
   drawYear();
 }
@@ -387,6 +391,24 @@ $('dayChart').addEventListener('mousemove', e => {
   if (t < dayView.t0 || t > dayView.t1) return;
   $('dayHover').textContent = `${hhmm(t + dayView.dst)}: ${fmt(curvePower(dayView.res, t), 2)} kW`;
 });
+
+function doyLabel(n) { return new Date(Date.UTC(2023, 0, n)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+function updateYearSummary() {
+  let tot = 0, hMax = -1, hMin = 1e9, nMax = 1, nMin = 1;
+  for (let n = 1; n <= 365; n++) {
+    const th = theta(n, model.lat);
+    tot += Math.max(0, evalSeries(model.E, th));
+    const H = Math.max(0, evalSeries(model.H, th));
+    if (H > hMax) { hMax = H; nMax = n; }
+    if (H < hMin) { hMin = H; nMin = n; }
+  }
+  const cards = [
+    ['Annual energy', fmt(tot / 1000, 1) + ' MWh', 'clear-sky ceiling, ' + fmt(tot, 0) + ' kWh'],
+    ['Longest day', fmt(hMax, 1) + ' h', doyLabel(nMax) + ' (day ' + nMax + ')'],
+    ['Shortest day', fmt(hMin, 1) + ' h', doyLabel(nMin) + ' (day ' + nMin + ')']
+  ];
+  $('yearCards').innerHTML = cards.map(c => `<div class="card"><div class="u">${c[0]}</div><div class="v">${c[1]}</div><div class="u">${c[2]}</div></div>`).join('');
+}
 
 function drawEnergy(res, dst) {
   const { g, w, h } = setupCanvas('energyChart');
