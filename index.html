@@ -343,8 +343,11 @@ function updateDay() {
 // ---------- charts ----------
 function setupCanvas(id) {
   const c = $(id), dpr = window.devicePixelRatio || 1;
-  const cssW = c.clientWidth || 900, cssH = parseInt(c.getAttribute('height'), 10);
-  c.width = cssW * dpr; c.height = cssH * dpr;
+  if (!c.dataset.h) c.dataset.h = c.getAttribute('height');
+  const cssH = parseInt(c.dataset.h, 10);
+  c.style.height = cssH + 'px';
+  const cssW = c.clientWidth || 900;
+  c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr);
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, cssW, cssH);
   return { c, g, w: cssW, h: cssH };
