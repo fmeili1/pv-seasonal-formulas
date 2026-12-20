@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PV Yearly Formula Calculator</title>
+<style>
+  :root { --accent:#b8860b; --accent2:#2a6fb0; --bg:#f4f5f7; --card:#fff; --line:#d8dce2; --text:#1d2430; --muted:#5d6877; --bad:#b3261e; --ok:#1b7a3d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:980px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.6rem; margin:8px 0 4px; }
+  h2 { font-size:1.2rem; margin:0 0 10px; border-bottom:2px solid var(--accent); padding-bottom:4px; }
+  h3 { font-size:1rem; margin:16px 0 6px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin:14px 0; }
+  .muted { color:var(--muted); }
+  .small { font-size:.88rem; }
+  .grid { display:grid; gap:10px 16px; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); }
+  label { display:block; font-weight:600; font-size:.9rem; }
+  input[type=number], input[type=time], input[type=date] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; margin-top:3px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#eef0f3; font-size:.9rem; }
+  td input { margin:0; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  button.secondary { background:#6b7686; }
+  button:hover { filter:brightness(1.08); }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; }
+  .msg { padding:8px 10px; border-radius:6px; margin:8px 0; font-size:.92rem; }
+  .msg.err { background:#fde8e6; color:var(--bad); border:1px solid #f3b9b4; }
+  .note { background:#eef6ff; border:1px solid #b9d6f2; border-radius:6px; padding:8px 12px; }
+  .msg.warn { background:#fff6dd; color:#7a5a00; border:1px solid #ecd48a; }
+  .formula { font-family:"Cambria Math",Cambria,Georgia,serif; font-size:1.05rem; background:#f7f4ea; border-left:4px solid var(--accent); padding:6px 12px; margin:6px 0; overflow-x:auto; }
+  .cards { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); margin:10px 0; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:8px 12px; background:#fafbfc; }
+  .card .v { font-size:1.35rem; font-weight:700; }
+  .card .u { font-size:.8rem; color:var(--muted); }
+  canvas { width:100%; border:1px solid var(--line); border-radius:6px; background:#fff; display:block; }
+  .hint { font-size:.82rem; color:var(--muted); font-weight:400; }
+  code { background:#eef0f3; padding:1px 4px; border-radius:3px; }
+  .big { font-size:1.05rem; }
+  ol, ul { padding-left:22px; margin:6px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>PV Yearly Formula Calculator</h1>
+<p class="muted">Turn a handful of clear-day measurements into simple year-round formulas for your PV system.</p>
+
+<section id="intro">
+  <h2>The idea</h2>
+  <p>The daily output of a PV system follows the sun, so over a year the <b>daily energy E</b>, the <b>peak power P</b> and the <b>production hours H</b> all swing smoothly between a summer maximum and a winter minimum. Each of them can be written as a short cosine series of the day of the year. All you need are a few values read from your inverter or monitoring on <b>clear days</b>:</p>
+  <ol>
+    <li>Enter your location and time zone.</li>
+    <li>Enter daily energy, peak power and production hours for a clear day near the summer solstice, the winter solstice and (energy and peak only) an equinox.</li>
+    <li>Press <b>Calculate setup values</b>. You get the coefficients for the three formulas, plus a virtual single-array equivalent (size, tilt, azimuth) you can enter in a tool such as Solar Assistant.</li>
+    <li>Pick any date to see the predicted <b>clear-sky</b> energy, peak, duration and a daily power curve.</li>
+  </ol>
+  <p class="note"><b>Note:</b> all results are calculations for a <b>perfect clear day</b> (cloudless, no haze, no snow, no shading, no curtailment). They are an upper limit; real days will usually produce less.</p>
+  <p class="small muted">The results are a clear-sky <i>ceiling</i>: real days with clouds, haze or snow will produce less. Everything runs in your browser; no data is sent anywhere.</p>
+</section>
+
+<section id="inputs">
+  <h2>1. Location and measurements</h2>
+  <div class="grid">
+    <label>Latitude (°, north positive)<input type="number" id="lat" step="any"></label>
+    <label>Longitude (°, east positive)<input type="number" id="lon" step="any"></label>
+    <label>UTC offset of your standard time (h)<input type="number" id="utc" step="0.5"><span class="hint">e.g. −7 for Arizona/MST, +1 for Central Europe (CET). Use the standard time, not daylight-saving time.</span></label>
+  </div>
+
+  <h3>Clear-day measurements</h3>
+  <table>
+    <thead><tr><th>Day</th><th>Daily energy E (kWh)</th><th>Peak power P (kW)</th><th>Production hours H (h)</th></tr></thead>
+    <tbody>
+      <tr><td><b>Summer solstice</b><br><span class="hint" id="lblSummer"></span></td><td><input type="number" id="Es" step="any"></td><td><input type="number" id="Ps" step="any"></td><td><input type="number" id="Hs" step="any"></td></tr>
+      <tr><td><b>Winter solstice</b><br><span class="hint" id="lblWinter"></span></td><td><input type="number" id="Ew" step="any"></td><td><input type="number" id="Pw" step="any"></td><td><input type="number" id="Hw" step="any"></td></tr>
+      <tr><td><b>Equinox</b><br><span class="hint">around Mar 21 or Sep 22 (±3 days)</span></td><td><input type="number" id="Ee" step="any"></td><td><input type="number" id="Pe" step="any"></td><td class="muted small">not needed</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted"><b>How to measure:</b> choose a day with a cloud-free sky from sunrise to sunset. <b>E</b> = total PV energy produced that day. <b>P</b> = highest PV power reached that day. <b>H</b> = time between the first and the last moment the PV power is above about 2 % of P. Near the solstices the values change slowly, so any clear day within ±10 days will do. Near the equinox the values change quickly, so stay within ±3 days.</p>
+
+  <h3>Optional: time of the peak (for the azimuth)</h3>
+  <div class="grid">
+    <label>Clock time of the maximum power<input type="time" id="tpeak"><span class="hint">Use a clear day close to Apr 15, Jun 13, Sep 1 or Dec 25 (equation of time ≈ 0), standard time. A parabola fitted to the power curve gives the best estimate.</span></label>
+  </div>
+
+  <div class="row">
+    <button id="btnCalc">Calculate setup values</button>
+    <button class="secondary" id="btnExample">Load example (Kansas City, MO)</button>
+  </div>
+  <div id="msgSetup"></div>
+</section>
+
+<section id="results" hidden>
+  <h2>Setup values</h2>
+  <h3>Formula coefficients</h3>
+  <table>
+    <thead><tr><th>Quantity</th><th>Formula</th><th>Coefficients</th></tr></thead>
+    <tbody>
+      <tr><td>Daily energy E(d) (kWh)</td><td id="fE"></td><td id="cE"></td></tr>
+      <tr><td>Peak power P(d) (kW)</td><td id="fP"></td><td id="cP"></td></tr>
+      <tr><td>Production hours H(d) (h)</td><td id="fH"></td><td id="cH"></td></tr>
+    </tbody>
+  </table>
+  <p class="small muted" id="d0note"></p>
+
+  <h3>Equivalent single virtual array</h3>
+  <div class="cards">
+    <div class="card"><div class="u">Array power</div><div class="v" id="rPow">–</div><div class="u" id="rPowW"></div></div>
+    <div class="card"><div class="u">Tilt</div><div class="v" id="rTilt">–</div><div class="u">degrees from horizontal</div></div>
+    <div class="card"><div class="u">Azimuth</div><div class="v" id="rAz">–</div><div class="u" id="rAzNote"></div></div>
+    <div class="card"><div class="u">Solar noon (EoT = 0)</div><div class="v" id="rNoon">–</div><div class="u">clock time, standard time</div></div>
+  </div>
+  <div id="msgArray"></div>
+  <p class="small muted">The array values describe <i>one</i> idealised plane that reproduces your summer and winter peaks (pure sun-geometry, no extra loss factors). If your system has several strings in different directions, this is an effective average. Azimuth: 0° = facing the equator (south in the northern hemisphere), +90° = west, −90° = east.</p>
+</section>
+
+<section id="daySection">
+  <h2>2. Prediction for a specific day</h2>
+  <div class="row">
+    <label>Date <input type="date" id="date"></label>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:20px"><input type="checkbox" id="dst" style="width:auto;margin:0"> daylight-saving time in effect (+1 h on the chart)</label>
+  </div>
+  <div id="msgDay"></div>
+  <div class="cards" id="dayCards"></div>
+  <canvas id="dayChart" height="340"></canvas>
+  <p class="small muted" id="dayHover">Hover over the chart to read power at a given time. The curve shape is a smooth bell (cos<sup>m</sup>) scaled so that its peak is P(d), its width is H(d), and its area equals E(d).</p>
+  <h3>Energy over the day</h3>
+  <canvas id="energyChart" height="300"></canvas>
+  <p class="small muted">Cumulative energy produced since sunrise (the integral of the power curve above). It ends at E(d). <b>Perfect clear-day calculation.</b></p>
+  <h3>Whole year overview</h3>
+  <canvas id="yearChart" height="300"></canvas>
+</section>
+
+<section id="formulas">
+  <h2>3. The formulas</h2>
+  <p>Let <b>d</b> be the day of the year (1–365) and <b>d₀</b> the day of the summer solstice (172 ≈ Jun 21 in the northern hemisphere, 355 ≈ Dec 21 in the southern). Define the seasonal angle</p>
+  <div class="formula">θ = 2π · (d − d₀) / 365.25</div>
+  <p>θ = 0 at the summer solstice, ±π/2 at the equinoxes and π at the winter solstice. Then:</p>
+  <div class="formula">E(d) = E₀ + E₁·cos θ + E₂·cos 2θ &nbsp;&nbsp;(daily energy)</div>
+  <div class="formula">P(d) = P₀ + P₁·cos θ + P₂·cos 2θ &nbsp;&nbsp;(peak power)</div>
+  <div class="formula">H(d) = H₀ + H₁·cos θ &nbsp;&nbsp;(production hours)</div>
+  <p class="small muted">The cos θ term is the main summer/winter swing. The cos 2θ term flattens the summer plateau and sharpens the winter dip. Hours need only the first term.</p>
+
+  <h3>Coefficients from your measurements</h3>
+  <p>For each quantity X with summer value Xₛ, winter value X<sub>w</sub> and equinox value X<sub>eq</sub>, let S = (Xₛ + X<sub>w</sub>)/2:</p>
+  <div class="formula">X₁ = (Xₛ − X<sub>w</sub>) / 2 &nbsp;&nbsp;&nbsp; X₀ = (S + X<sub>eq</sub>) / 2 &nbsp;&nbsp;&nbsp; X₂ = (S − X<sub>eq</sub>) / 2</div>
+  <p>For hours: <span class="formula" style="display:inline">H₀ = (Hₛ + H<sub>w</sub>)/2, H₁ = (Hₛ − H<sub>w</sub>)/2</span>. This works because cos θ and cos 2θ take the values (+1, +1), (0, −1) and (−1, +1) on the summer solstice, equinox and winter solstice.</p>
+
+  <h3>Virtual single array</h3>
+  <p>At solar noon a plane with tilt β is hit by the sun at an angle (φ − δ − β) from its normal, where φ is the latitude and δ = 23.44° the solar declination at the solstices (Earth's axial tilt). With a = φ − δ, b = φ + δ and r = Pₛ / P<sub>w</sub>:</p>
+  <div class="formula">β = atan[ (r·cos b − cos a) / (sin a − r·sin b) ]</div>
+  <div class="formula">P<sub>array</sub> = Pₛ / cos(a − β)</div>
+  <p>For the azimuth γ you need the clock time of the peak. Let Δ = t<sub>peak</sub> − t<sub>noon</sub> (hours), ω = 15°·Δ and K = tan ω:</p>
+  <div class="formula">γ = atan(K·sin φ) + asin[ K·cos φ / ( tan β · √(1 + K²·sin²φ) ) ]</div>
+  <p class="small muted">For moderate azimuths this is close to γ ≈ 15·Δ·(sin φ + cos φ / tan β) degrees. γ &gt; 0 means the array leans west. The flatter the tilt, the more sensitive the azimuth is to the peak time, so a few minutes of timing error can mean several degrees.</p>
+
+  <h3>Solar noon</h3>
+  <div class="formula">t<sub>noon</sub> = 12 + (UTC offset·15° − longitude)/15 − EoT/60</div>
+  <p>EoT is the <i>equation of time</i> in minutes (−14 min in mid-February, +16 min in early November). It is about 0 on Apr 15, Jun 13, Sep 1 and Dec 25. The calculator uses EoT = 0 for the azimuth and the real value for the chart:</p>
+  <div class="formula">EoT ≈ 9.87·sin 2B − 7.53·cos B − 1.5·sin B, &nbsp; B = 2π (d − 81)/364</div>
+
+  <h3>Daily curve</h3>
+  <p>With x = (t − t<sub>peak</sub>) / (H/2) between −1 and +1, the chart shows P(t) = P(d) · cos<sup>m</sup>(π x/2). The exponent m is chosen so that the area under the curve equals E(d), i.e. ∫cos<sup>m</sup> = E / (P·H). It is a smooth approximation, not a simulation: it does not know about shading, clipping or the real morning/afternoon asymmetry.</p>
+
+  <h3>Limits</h3>
+  <ul>
+    <li>Valid for clear skies at mid-latitudes (roughly 25°–55°). Near the equator the year has two maxima; near the polar circles the winter hours go to zero and a cosine series no longer fits.</li>
+    <li>Real-world haze, dust, temperature and shading make individual days differ by a few percent, and cloudy days can be far below the prediction.</li>
+    <li>Using several clear days per season and averaging them gives more robust coefficients than single days.</li>
+  </ul>
+</section>
+</main>
+
+<script>
+// CORE-START
+const DEG = Math.PI / 180;
+const DECL = 23.44;
+
+function eotMin(n) { const b = 2 * Math.PI * (n - 81) / 364; return 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b); }
+function dayOfYear(y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 864e5); }
+function solarNoon0(lon, utc) { return 12 + (utc * 15 - lon) / 15; }
+function d0For(lat) { return lat >= 0 ? 172 : 355; }
+function theta(n, lat) { return 2 * Math.PI * (n - d0For(lat)) / 365.25; }
+function threeTerm(xs, xw, xe) { const s = (xs + xw) / 2; return { c0: (s + xe) / 2, c1: (xs - xw) / 2, c2: (s - xe) / 2 }; }
+function twoTerm(xs, xw) { return { c0: (xs + xw) / 2, c1: (xs - xw) / 2 }; }
+function evalSeries(c, th) { return c.c0 + c.c1 * Math.cos(th) + (c.c2 !== undefined ? c.c2 * Math.cos(2 * th) : 0); }
+
+function arrayFromPeaks(lat, Ps, Pw) {
+  const f = Math.abs(lat) * DEG, d = DECL * DEG, r = Ps / Pw, a = f - d, b = f + d;
+  let beta = Math.atan((r * Math.cos(b) - Math.cos(a)) / (Math.sin(a) - r * Math.sin(b)));
+  const valid = isFinite(beta) && beta >= 0 && beta < Math.PI / 2;
+  if (!isFinite(beta)) beta = 0;
+  beta = Math.max(0, Math.min(Math.PI / 2, beta));
+  return { tilt: beta / DEG, power: Ps / Math.cos(a - beta), valid };
+}
+
+function azimuthFromPeak(lat, tiltDeg, dtHours) {
+  const f = Math.abs(lat) * DEG, beta = tiltDeg * DEG;
+  if (beta < 0.5 * DEG) return null;
+  const K = Math.tan(15 * dtHours * DEG);
+  const psi = Math.atan(K * Math.sin(f));
+  let arg = K * Math.cos(f) / (Math.tan(beta) * Math.sqrt(1 + K * K * Math.sin(f) * Math.sin(f)));
+  const saturated = Math.abs(arg) > 1;
+  arg = Math.max(-1, Math.min(1, arg));
+  return { az: (psi + Math.asin(arg)) / DEG, saturated };
+}
+
+function shapeIntegral(m) {
+  const N = 400; let s = 0;
+  for (let i = 0; i < N; i++) s += Math.pow(Math.cos(Math.PI / 2 * (i + 0.5) / N), m);
+  return s / N;
+}
+function solveShape(q) {
+  let lo = 0.02, hi = 30;
+  if (q >= shapeIntegral(lo)) return lo;
+  if (q <= shapeIntegral(hi)) return hi;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (shapeIntegral(mid) > q) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+function dayResult(model, n) {
+  const th = theta(n, model.lat);
+  const E = Math.max(0, evalSeries(model.E, th));
+  const P = Math.max(0, evalSeries(model.P, th));
+  const H = Math.max(0, evalSeries(model.H, th));
+  const noon = solarNoon0(model.lon, model.utc) - eotMin(n) / 60 + model.peakOffset;
+  const q = (P > 0 && H > 0) ? E / (P * H) : 0.6;
+  const m = solveShape(Math.min(0.97, Math.max(0.05, q)));
+  return { n, th, E, P, H, noon, m, q };
+}
+function curvePower(res, t) {
+  const x = (t - res.noon) / (res.H / 2);
+  return Math.abs(x) >= 1 ? 0 : res.P * Math.pow(Math.cos(Math.PI / 2 * x), res.m);
+}
+// CORE-END
+
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 2) => (Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d);
+const sgn = (v, d = 2) => (v < 0 ? ' − ' : ' + ') + fmt(Math.abs(v), d);
+const hhmm = h => { let m = Math.round(((h % 24) + 24) % 24 * 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const msg = (id, type, text) => { $(id).innerHTML += `<div class="msg ${type}">${text}</div>`; };
+
+let model = null;
+
+function num(id) { const v = parseFloat($(id).value); return isFinite(v) ? v : NaN; }
+
+function updateSolsticeLabels() {
+  const lat = num('lat');
+  const north = !(lat < 0);
+  $('lblSummer').textContent = north ? 'around Jun 21 (±10 days)' : 'around Dec 21 (±10 days)';
+  $('lblWinter').textContent = north ? 'around Dec 21 (±10 days)' : 'around Jun 21 (±10 days)';
+}
+
+function calculate() {
+  $('msgSetup').innerHTML = ''; $('msgArray').innerHTML = '';
+  const v = {};
+  for (const k of ['lat', 'lon', 'utc', 'Es', 'Ps', 'Hs', 'Ew', 'Pw', 'Hw', 'Ee', 'Pe']) v[k] = num(k);
+  const missing = Object.keys(v).filter(k => !isFinite(v[k]));
+  if (missing.length) { msg('msgSetup', 'err', 'Please fill in all required fields (missing: ' + missing.join(', ') + ').'); return; }
+  if (Math.abs(v.lat) > 66) msg('msgSetup', 'warn', 'The formulas assume mid-latitudes; results at this latitude may be unreliable.');
+  if (Math.abs(v.lat) < 15) msg('msgSetup', 'warn', 'Close to the equator the yearly pattern has two maxima; the cosine series is only a rough fit.');
+  if (v.Es <= v.Ew || v.Ps <= v.Pw) msg('msgSetup', 'warn', 'The summer values are not larger than the winter values. Check that summer and winter are not swapped for your hemisphere.');
+  if (v.Hs <= v.Hw) msg('msgSetup', 'warn', 'The summer production hours are not longer than the winter ones.');
+  if (Math.min(v.Es, v.Ps, v.Hs, v.Ew, v.Pw, v.Hw, v.Ee, v.Pe) <= 0) { msg('msgSetup', 'err', 'All measurements must be positive.'); return; }
+
+  const E = threeTerm(v.Es, v.Ew, v.Ee), P = threeTerm(v.Ps, v.Pw, v.Pe), H = twoTerm(v.Hs, v.Hw);
+  const noon0 = solarNoon0(v.lon, v.utc);
+  const arr = arrayFromPeaks(v.lat, v.Ps, v.Pw);
+
+  let peakOffset = 0, az = null;
+  const tp = $('tpeak').value;
+  if (tp) {
+    const [hh, mm] = tp.split(':').map(Number);
+    peakOffset = hh + mm / 60 - noon0;
+    az = azimuthFromPeak(v.lat, arr.tilt, peakOffset);
+  }
+
+  model = { lat: v.lat, lon: v.lon, utc: v.utc, E, P, H, peakOffset, noon0, arr, az };
+
+  const d0 = d0For(v.lat);
+  $('fE').innerHTML = 'E(d) = E₀ + E₁·cos θ + E₂·cos 2θ';
+  $('fP').innerHTML = 'P(d) = P₀ + P₁·cos θ + P₂·cos 2θ';
+  $('fH').innerHTML = 'H(d) = H₀ + H₁·cos θ';
+  $('cE').innerHTML = `E₀ = <b>${fmt(E.c0)}</b>, E₁ = <b>${fmt(E.c1)}</b>, E₂ = <b>${fmt(E.c2)}</b><br><span class="small muted">E(d) = ${fmt(E.c0)}${sgn(E.c1)}·cos θ${sgn(E.c2)}·cos 2θ</span>`;
+  $('cP').innerHTML = `P₀ = <b>${fmt(P.c0)}</b>, P₁ = <b>${fmt(P.c1)}</b>, P₂ = <b>${fmt(P.c2)}</b><br><span class="small muted">P(d) = ${fmt(P.c0)}${sgn(P.c1)}·cos θ${sgn(P.c2)}·cos 2θ</span>`;
+  $('cH').innerHTML = `H₀ = <b>${fmt(H.c0)}</b>, H₁ = <b>${fmt(H.c1)}</b><br><span class="small muted">H(d) = ${fmt(H.c0)}${sgn(H.c1)}·cos θ</span>`;
+  $('d0note').innerHTML = `θ = 2π·(d − ${d0})/365.25, with d = day of the year (Jan 1 = 1). Summer solstice day d₀ = ${d0}.`;
+
+  $('rPow').textContent = fmt(arr.power, 1) + ' kW';
+  $('rPowW').textContent = Math.round(arr.power * 1000) + ' W';
+  $('rTilt').textContent = fmt(arr.tilt, 1) + '°';
+  $('rNoon').textContent = hhmm(noon0);
+  if (!arr.valid) msg('msgArray', 'warn', 'The summer/winter peak ratio does not match any single tilted plane (tilt would be below 0° or above 90°); tilt was limited. Check your peak values.');
+  if (az) {
+    const south = v.lat < 0;
+    const shown = south ? 180 - az.az : az.az;
+    $('rAz').textContent = fmt(shown, 0) + '°';
+    $('rAzNote').textContent = south ? 'compass azimuth from south (180° = north), equator-facing offset ' + fmt(az.az, 0) + '° west' : (az.az > 0.5 ? 'west of south' : az.az < -0.5 ? 'east of south' : 'south');
+    if (az.saturated) msg('msgArray', 'warn', 'Peak time is far from solar noon for this tilt; the azimuth is limited to the formula range and not reliable.');
+    if (arr.tilt < 6) msg('msgArray', 'warn', 'With a tilt this flat the azimuth is very sensitive: 5 minutes of timing error can change it by about ' + fmt(5 * 15 * (Math.sin(Math.abs(v.lat) * DEG) + Math.cos(Math.abs(v.lat) * DEG) / Math.tan(arr.tilt * DEG)) / 60, 0) + '°. Treat it as a rough value.');
+  } else {
+    $('rAz').textContent = tp ? 'n/a' : '–';
+    $('rAzNote').textContent = tp ? 'tilt too flat to determine an azimuth' : 'enter the peak time to get it';
+  }
+  $('results').hidden = false;
+  updateDay();
+  drawYear();
+}
+
+function dateParts() {
+  const d = $('date').value;
+  if (!d) return null;
+  const [y, m, dd] = d.split('-').map(Number);
+  return { y, m, d: dd, n: dayOfYear(y, m, dd) };
+}
+
+let lastRes = null;
+function updateDay() {
+  $('msgDay').innerHTML = ''; $('dayCards').innerHTML = '';
+  const dp = dateParts();
+  if (!model) { msg('msgDay', 'warn', 'Press "Calculate setup values" first.'); clearCanvas('dayChart'); clearCanvas('energyChart'); return; }
+  if (!dp) { msg('msgDay', 'warn', 'Please choose a date.'); return; }
+  const res = dayResult(model, dp.n);
+  lastRes = res;
+  const dst = $('dst').checked ? 1 : 0;
+  const start = res.noon - res.H / 2 + dst, end = res.noon + res.H / 2 + dst;
+  const cards = [
+    ['Day of year', dp.n, `θ = ${fmt(res.th / DEG, 0)}°`],
+    ['Energy E(d)', fmt(res.E, 1), 'kWh (clear sky)'],
+    ['Peak power P(d)', fmt(res.P, 2), 'kW'],
+    ['Duration H(d)', fmt(res.H, 1) + ' h', `${hhmm(start)} – ${hhmm(end)}`],
+    ['Peak time', hhmm(res.noon + dst), 'clock time']
+  ];
+  $('dayCards').innerHTML = cards.map(c => `<div class="card"><div class="u">${c[0]}</div><div class="v">${c[1]}</div><div class="u">${c[2]}</div></div>`).join('');
+  drawDay(res, dst);
+  drawEnergy(res, dst);
+  drawYear();
+}
+
+// ---------- charts ----------
+function setupCanvas(id) {
+  const c = $(id), dpr = window.devicePixelRatio || 1;
+  const cssW = c.clientWidth || 900, cssH = parseInt(c.getAttribute('height'), 10);
+  c.width = cssW * dpr; c.height = cssH * dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, cssW, cssH);
+  return { c, g, w: cssW, h: cssH };
+}
+function clearCanvas(id) { setupCanvas(id); }
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const s of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (s * p >= v) return s * p; return 10 * p; }
+
+let dayView = null;
+function drawDay(res, dst) {
+  const { c, g, w, h } = setupCanvas('dayChart');
+  const L = 56, R = 16, T = 16, B = 36, pw = w - L - R, ph = h - T - B;
+  const t0 = Math.max(0, Math.floor(res.noon - res.H / 2 - 1)), t1 = Math.min(24, Math.ceil(res.noon + res.H / 2 + 1));
+  const yMax = niceMax(Math.max(res.P, 0.1) * 1.08);
+  const X = t => L + (t - t0) / (t1 - t0) * pw, Y = p => T + ph - p / yMax * ph;
+  g.font = '12px system-ui,sans-serif'; g.strokeStyle = '#e1e4e8'; g.fillStyle = '#5d6877'; g.lineWidth = 1;
+  g.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) { const p = yMax * i / 5, y = Y(p); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillText(fmt(p, p < 10 ? 1 : 0), L - 6, y + 4); }
+  g.textAlign = 'center';
+  for (let t = t0; t <= t1; t++) { const x = X(t); g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke(); g.fillText(String((t + dst) % 24).padStart(2, '0') + ':00', x, T + ph + 16); }
+  g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('PV power (kW)', 0, 0); g.restore();
+  const N = 300, a = res.noon - res.H / 2, b = res.noon + res.H / 2;
+  g.beginPath(); g.moveTo(X(a), Y(0));
+  for (let i = 0; i <= N; i++) { const t = a + (b - a) * i / N; g.lineTo(X(t), Y(curvePower(res, t))); }
+  g.lineTo(X(b), Y(0)); g.closePath();
+  g.fillStyle = 'rgba(184,134,11,.25)'; g.fill();
+  g.strokeStyle = '#b8860b'; g.lineWidth = 2.5; g.beginPath();
+  for (let i = 0; i <= N; i++) { const t = a + (b - a) * i / N, x = X(t), y = Y(curvePower(res, t)); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+  g.fillStyle = '#1d2430'; g.textAlign = 'left';
+  g.fillText(`E = ${fmt(res.E, 1)} kWh   P = ${fmt(res.P, 2)} kW   H = ${fmt(res.H, 1)} h`, L + 8, T + 14);
+  dayView = { c, res, dst, L, pw, t0, t1 };
+}
+$('dayChart').addEventListener('mousemove', e => {
+  if (!dayView) return;
+  const r = dayView.c.getBoundingClientRect(), x = e.clientX - r.left;
+  const t = dayView.t0 + (x - dayView.L) / dayView.pw * (dayView.t1 - dayView.t0);
+  if (t < dayView.t0 || t > dayView.t1) return;
+  $('dayHover').textContent = `${hhmm(t + dayView.dst)}: ${fmt(curvePower(dayView.res, t), 2)} kW`;
+});
+
+function drawEnergy(res, dst) {
+  const { g, w, h } = setupCanvas('energyChart');
+  const L = 56, R = 16, T = 16, B = 36, pw = w - L - R, ph = h - T - B;
+  const t0 = Math.max(0, Math.floor(res.noon - res.H / 2 - 1)), t1 = Math.min(24, Math.ceil(res.noon + res.H / 2 + 1));
+  const a = res.noon - res.H / 2, b = res.noon + res.H / 2, N = 300, pts = [];
+  let acc = 0, prev = 0;
+  for (let i = 0; i <= N; i++) { const t = a + (b - a) * i / N, p = curvePower(res, t); if (i) acc += (p + prev) / 2 * (b - a) / N; prev = p; pts.push([t, acc]); }
+  const eMax = niceMax(Math.max(acc, 0.1) * 1.08);
+  const X = t => L + (t - t0) / (t1 - t0) * pw, Y = e => T + ph - e / eMax * ph;
+  g.font = '12px system-ui,sans-serif'; g.strokeStyle = '#e1e4e8'; g.fillStyle = '#5d6877'; g.lineWidth = 1; g.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) { const e = eMax * i / 5, y = Y(e); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillText(fmt(e, e < 10 ? 1 : 0), L - 6, y + 4); }
+  g.textAlign = 'center';
+  for (let t = t0; t <= t1; t++) { const x = X(t); g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke(); g.fillText(String((t + dst) % 24).padStart(2, '0') + ':00', x, T + ph + 16); }
+  g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.fillText('Energy since sunrise (kWh)', 0, 0); g.restore();
+  g.beginPath(); g.moveTo(X(a), Y(0)); pts.forEach(q => g.lineTo(X(q[0]), Y(q[1]))); g.lineTo(X(b), Y(0)); g.closePath();
+  g.fillStyle = 'rgba(42,111,176,.18)'; g.fill();
+  g.strokeStyle = '#2a6fb0'; g.lineWidth = 2.5; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.stroke();
+  g.fillStyle = '#1d2430'; g.textAlign = 'left'; g.fillText(`Total E = ${fmt(acc, 1)} kWh`, L + 8, T + 14);
+}
+
+function drawYear() {
+  const { g, w, h } = setupCanvas('yearChart');
+  if (!model) return;
+  const L = 56, R = 56, T = 16, B = 40, pw = w - L - R, ph = h - T - B;
+  const Es = [], Ps = [];
+  for (let n = 1; n <= 365; n++) { const th = theta(n, model.lat); Es.push(Math.max(0, evalSeries(model.E, th))); Ps.push(Math.max(0, evalSeries(model.P, th))); }
+  const eMax = niceMax(Math.max(...Es) * 1.05), pMax = niceMax(Math.max(...Ps) * 1.05);
+  const X = n => L + (n - 1) / 364 * pw, YE = v => T + ph - v / eMax * ph, YP = v => T + ph - v / pMax * ph;
+  g.font = '12px system-ui,sans-serif'; g.strokeStyle = '#e1e4e8'; g.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = T + ph - ph * i / 5; g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+    g.fillStyle = '#b8860b'; g.textAlign = 'right'; g.fillText(fmt(eMax * i / 5, 0), L - 6, y + 4);
+    g.fillStyle = '#2a6fb0'; g.textAlign = 'left'; g.fillText(fmt(pMax * i / 5, 1), L + pw + 6, y + 4);
+  }
+  const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'], starts = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+  g.fillStyle = '#5d6877'; g.textAlign = 'center';
+  starts.forEach((s, i) => { g.strokeStyle = '#eef0f3'; g.beginPath(); g.moveTo(X(s), T); g.lineTo(X(s), T + ph); g.stroke(); g.fillText(months[i], X(s + 15), T + ph + 16); });
+  const line = (arr, Y, col) => { g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); arr.forEach((v, i) => i ? g.lineTo(X(i + 1), Y(v)) : g.moveTo(X(1), Y(v))); g.stroke(); };
+  line(Es, YE, '#b8860b'); line(Ps, YP, '#2a6fb0');
+  const dp = dateParts();
+  if (dp) { g.strokeStyle = '#b3261e'; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(dp.n), T); g.lineTo(X(dp.n), T + ph); g.stroke(); g.setLineDash([]); }
+  g.fillStyle = '#b8860b'; g.textAlign = 'left'; g.fillText('E(d) kWh (left axis)', L + 8, T + 14);
+  g.fillStyle = '#2a6fb0'; g.fillText('P(d) kW (right axis)', L + 8, T + 30);
+}
+
+// ---------- wiring ----------
+function loadExample() {
+  const ex = { lat: 39.0997, lon: -94.5786, utc: -6, Es: 61.4, Ps: 8.0, Hs: 12.4, Ew: 30.6, Pw: 5.3, Hw: 8.7, Ee: 52.3, Pe: 7.5 };
+  for (const k in ex) $(k).value = ex[k];
+  $('tpeak').value = '12:18';
+  updateSolsticeLabels();
+}
+$('btnCalc').addEventListener('click', calculate);
+$('btnExample').addEventListener('click', () => { loadExample(); calculate(); });
+$('lat').addEventListener('input', updateSolsticeLabels);
+$('date').addEventListener('input', updateDay);
+$('dst').addEventListener('change', updateDay);
+window.addEventListener('resize', () => { if (lastRes) { const d = $('dst').checked ? 1 : 0; drawDay(lastRes, d); drawEnergy(lastRes, d); drawYear(); } });
+
+(function init() {
+  const t = new Date();
+  $('date').value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  loadExample();
+  calculate();
+})();
+</script>
+</body>
+</html>
