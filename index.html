@@ -89,6 +89,7 @@
   <div class="row">
     <button id="btnCalc">Calculate setup values</button>
     <button class="secondary" id="btnExample">Load example (Kansas City, MO)</button>
+    <button class="secondary" id="btnRestore">Restore my saved values</button>
     <button class="secondary" id="btnForget">Forget saved values</button>
   </div>
   <label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="remember" style="width:auto;margin:0"> Remember my values in this browser (stored only on your device, never sent to a server)</label>
@@ -468,8 +469,9 @@ function loadExample() {
 const FIELDS = ['lat', 'lon', 'utc', 'Es', 'Ps', 'Hs', 'Ew', 'Pw', 'Hw', 'Ee', 'Pe', 'tpeak'];
 const STORE_KEY = 'pv-seasonal-formulas.v1';
 function storeGet() { try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { return null; } }
+let exampleActive = false;
 function storeSave() {
-  if (!$('remember').checked) return;
+  if (!$('remember').checked || exampleActive) return;
   const o = {}; FIELDS.forEach(k => o[k] = $(k).value);
   try { localStorage.setItem(STORE_KEY, JSON.stringify(o)); $('msgStore').textContent = 'Values saved in this browser.'; }
   catch (e) { $('msgStore').textContent = 'Saving is not possible in this browser (storage blocked).'; }
@@ -490,7 +492,15 @@ function storeLoad() {
   return true;
 }
 $('btnCalc').addEventListener('click', () => { calculate(); storeSave(); });
-$('btnExample').addEventListener('click', () => { loadExample(); calculate(); storeSave(); });
+$('btnExample').addEventListener('click', () => {
+  loadExample(); exampleActive = true; calculate();
+  $('msgStore').textContent = storeGet() ? 'Example shown. Your saved values are kept; use "Restore my saved values" to get them back.' : '';
+});
+$('btnRestore').addEventListener('click', () => {
+  if (!storeLoad()) { $('msgStore').textContent = 'No saved values found in this browser.'; return; }
+  exampleActive = false; calculate();
+});
+FIELDS.forEach(k => $(k).addEventListener('input', () => { exampleActive = false; }));
 $('btnForget').addEventListener('click', storeForget);
 $('remember').addEventListener('change', () => { if ($('remember').checked) storeSave(); else storeForget(); });
 $('lat').addEventListener('input', updateSolsticeLabels);
