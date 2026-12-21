@@ -145,8 +145,19 @@
   <p class="small muted">Cumulative clear-sky energy since Jan 1 (the integral of E(d) over the year). It ends at the annual total.</p>
 </section>
 
+<section id="keySection" hidden>
+  <h2>3. Key figures (clear-sky)</h2>
+  <div class="cards" id="keyCards"></div>
+  <h3>Energy per month</h3>
+  <table id="monthTable"><thead><tr><th>Month</th><th>Energy (kWh)</th><th>Per day (kWh)</th><th style="width:40%">Share of best month</th></tr></thead><tbody></tbody></table>
+  <h3>More details</h3>
+  <div class="cards" id="moreCards"></div>
+  <h3>Plausibility checks of your inputs</h3>
+  <div id="checks"></div>
+</section>
+
 <section id="formulas">
-  <h2>3. The formulas</h2>
+  <h2>4. The formulas</h2>
   <p>Let <b>d</b> be the day of the year (1–365) and <b>d₀</b> the day of the summer solstice (172 ≈ Jun 21 in the northern hemisphere, 355 ≈ Dec 21 in the southern). Define the seasonal angle</p>
   <div class="formula">θ = 2π · (d − d₀) / 365.25</div>
   <p>θ = 0 at the summer solstice, ±π/2 at the equinoxes and π at the winter solstice. Then:</p>
@@ -289,7 +300,7 @@ function calculate() {
     az = azimuthFromPeak(v.lat, arr.tilt, peakOffset);
   }
 
-  model = { lat: v.lat, lon: v.lon, utc: v.utc, E, P, H, peakOffset, noon0, arr, az };
+  model = { v, lat: v.lat, lon: v.lon, utc: v.utc, E, P, H, peakOffset, noon0, arr, az };
 
   const d0 = d0For(v.lat);
   $('fE').innerHTML = 'E(d) = E₀ + E₁·cos θ + E₂·cos 2θ';
@@ -332,6 +343,7 @@ function dateParts() {
 let lastRes = null;
 function updateDay() {
   $('msgDay').innerHTML = ''; $('dayCards').innerHTML = '';
+  updateKeyFigures();
   const dp = dateParts();
   if (!model) { msg('msgDay', 'warn', 'Press "Calculate setup values" first.'); clearCanvas('dayChart'); clearCanvas('energyChart'); return; }
   if (!dp) { msg('msgDay', 'warn', 'Please choose a date.'); return; }
@@ -416,6 +428,65 @@ function updateYearSummary() {
     ['Shortest day', fmt(hMin, 1) + ' h', doyLabel(nMin) + ' (day ' + nMin + ')']
   ];
   $('yearCards').innerHTML = cards.map(c => `<div class="card"><div class="u">${c[0]}</div><div class="v">${c[1]}</div><div class="u">${c[2]}</div></div>`).join('');
+}
+
+function cardsHtml(list) { return list.map(c => `<div class="card"><div class="u">${c[0]}</div><div class="v">${c[1]}</div><div class="u">${c[2]}</div></div>`).join(''); }
+function updateKeyFigures() {
+  if (!model) { $('keySection').hidden = true; return; }
+  const MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const Ed = [], Pd = [], Hd = [];
+  for (let n = 1; n <= 365; n++) {
+    const th = theta(n, model.lat);
+    Ed.push(Math.max(0, evalSeries(model.E, th))); Pd.push(Math.max(0, evalSeries(model.P, th))); Hd.push(Math.max(0, evalSeries(model.H, th)));
+  }
+  const tot = Ed.reduce((a, b) => a + b, 0);
+  const iMax = Ed.indexOf(Math.max(...Ed)), iMin = Ed.indexOf(Math.min(...Ed));
+  const eMax = Ed[iMax], eMin = Ed[iMin];
+  const hMax = Math.max(...Hd), hMin = Math.min(...Hd);
+  const pRatio = Math.min(...Pd) / Math.max(...Pd);
+  const months = []; let k = 0;
+  MD.forEach((len, i) => { let s = 0; for (let j = 0; j < len; j++) s += Ed[k + j]; months.push({ name: NAMES[i], sum: s, perDay: s / len }); k += len; });
+  const mMax = Math.max(...months.map(m => m.sum));
+  const sorted = months.map(m => m.sum).sort((a, b) => b - a);
+  const top3 = sorted.slice(0, 3).reduce((a, b) => a + b, 0), bot3 = sorted.slice(-3).reduce((a, b) => a + b, 0);
+
+  const dp = dateParts();
+  const n = dp ? Math.min(dp.n, 365) : null;
+  const res = dp ? dayResult(model, n) : null;
+  const sel = res ? res.E : null;
+
+  $('keyCards').innerHTML = cardsHtml([
+    ['Winter / summer energy', fmt(eMin / eMax * 100, 0) + ' %', `worst ${fmt(eMin, 1)} kWh (${doyLabel(iMin + 1)}) vs best ${fmt(eMax, 1)} kWh (${doyLabel(iMax + 1)})`],
+    ['Selected day vs best / worst', sel === null ? '–' : fmt(sel / eMax * 100, 0) + ' % of best', sel === null ? 'choose a date' : `${fmt(sel / eMin, 1)}× the worst day (${doyLabel(n)}: ${fmt(sel, 1)} kWh)`],
+    ['Average day', fmt(tot / 365, 1) + ' kWh', 'annual total / 365'],
+    ['Specific yield', model.arr.power > 0 ? fmt(tot / model.arr.power, 0) + ' kWh/kWp' : '–', `annual energy per kW of the virtual array (${fmt(model.arr.power, 1)} kW)`]
+  ]);
+  $('monthTable').querySelector('tbody').innerHTML = months.map(m =>
+    `<tr><td>${m.name}</td><td>${fmt(m.sum, 0)}</td><td>${fmt(m.perDay, 1)}</td><td><div style="background:#b8860b;height:12px;border-radius:3px;width:${fmt(m.sum / mMax * 100, 0)}%"></div></td></tr>`).join('');
+
+  const share = Ed.filter(e => e >= 0.5 * eMax).length, share75 = Ed.filter(e => e >= 0.75 * eMax).length;
+  const more = [
+    ['Best 3 / worst 3 months', `${fmt(top3 / tot * 100, 0)} % / ${fmt(bot3 / tot * 100, 0)} %`, 'share of the annual energy'],
+    ['Equivalent full-power hours', res ? fmt(res.E / res.P, 1) + ' h' : '–', res ? 'E / P on the selected day' : 'choose a date'],
+    ['Winter / summer peak power', fmt(pRatio * 100, 0) + ' %', 'lowest vs highest daily peak'],
+    ['Daylight change per day', res ? (() => { const d = (evalSeries(model.H, theta(n + 1, model.lat)) - evalSeries(model.H, theta(n - 1, model.lat))) / 2 * 60; return (d >= 0 ? '+' : '−') + fmt(Math.abs(d), 1) + ' min'; })() : '–', res ? 'production window growth around the selected day' : 'choose a date'],
+    ['Production window vs extremes', res ? fmt(res.H, 1) + ' h' : '–', res ? `longest ${fmt(hMax, 1)} h, shortest ${fmt(hMin, 1)} h` : 'choose a date'],
+    ['Days ≥ 50 % / 75 % of best day', `${share} / ${share75}`, 'number of days per year']
+  ];
+  $('moreCards').innerHTML = cardsHtml(more);
+
+  const v = model.v, w = [];
+  if (v.Es > v.Ps * v.Hs) w.push('The summer energy is larger than peak power × hours. Check E, P and H of the summer day.');
+  if (v.Ew > v.Pw * v.Hw) w.push('The winter energy is larger than peak power × hours. Check E, P and H of the winter day.');
+  const fs = v.Es / (v.Ps * v.Hs), fw = v.Ew / (v.Pw * v.Hw);
+  if (fs < 0.45 || fs > 0.85 || fw < 0.45 || fw > 0.85) w.push('E / (P × H) is unusual (normally about 0.5–0.8) on a solstice day. The day may not be clear, or one value is mistyped.');
+  const lo = Math.min(v.Es, v.Ew), hi = Math.max(v.Es, v.Ew);
+  if (v.Ee < lo || v.Ee > hi) w.push('The equinox energy is not between the winter and summer values.');
+  if (v.Pe < Math.min(v.Ps, v.Pw) || v.Pe > Math.max(v.Ps, v.Pw)) w.push('The equinox peak power is not between the winter and summer values.');
+  if (!model.arr.valid) w.push('The summer/winter peak ratio gives a tilt outside 0–90° (value limited). Check the two peak powers and the latitude.');
+  if (Math.abs(model.peakOffset) > 1) w.push('The peak time is more than 1 h from solar noon. Check longitude, UTC offset and peak time.');
+  $('checks').innerHTML = w.length ? w.map(t => `<div class="msg warn">${t}</div>`).join('') : '<div class="msg note">No inconsistencies found in your inputs.</div>';
+  $('keySection').hidden = false;
 }
 
 function drawEnergy(res, dst) {
