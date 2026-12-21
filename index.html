@@ -462,7 +462,9 @@ function drawYearEnergy() {
   g.strokeStyle = '#b8860b'; g.lineWidth = 2.5; g.beginPath(); cum.forEach((v, i) => i ? g.lineTo(X(i + 1), Y(v)) : g.moveTo(X(1), Y(v))); g.stroke();
   const dp = dateParts();
   if (dp) { g.strokeStyle = '#b3261e'; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(dp.n), T); g.lineTo(X(dp.n), T + ph); g.stroke(); g.setLineDash([]); }
-  g.fillStyle = '#1d2430'; g.textAlign = 'left'; g.fillText(`Annual total = ${fmt(acc / 1000, 1)} MWh`, L + 8, T + 14);
+  g.fillStyle = '#1d2430'; g.textAlign = 'left';
+  if (dp) g.fillText(`Jan 1 to ${doyLabel(dp.n)} = ${fmt(cum[Math.min(dp.n, 365) - 1] / 1000, 1)} MWh`, L + 8, T + 14);
+  g.fillText(`Annual total = ${fmt(acc / 1000, 1)} MWh`, L + 8, T + (dp ? 30 : 14));
 }
 
 function drawYear() {
