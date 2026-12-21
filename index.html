@@ -139,6 +139,10 @@
   <p class="small muted">Cumulative energy produced since sunrise (the integral of the power curve above). It ends at E(d). <b>Perfect clear-day calculation.</b></p>
   <h3>Whole year overview</h3>
   <canvas id="yearChart" height="300"></canvas>
+  <p class="small muted">Dotted vertical lines: the four measurement days (the two solstices and the two equinoxes) on which the formulas are based.</p>
+  <h3>Energy over the whole year</h3>
+  <canvas id="yearEnergyChart" height="300"></canvas>
+  <p class="small muted">Cumulative clear-sky energy since Jan 1 (the integral of E(d) over the year). It ends at the annual total.</p>
 </section>
 
 <section id="formulas">
@@ -434,9 +438,37 @@ function drawEnergy(res, dst) {
   g.fillStyle = '#1d2430'; g.textAlign = 'left'; g.fillText(`Total E = ${fmt(acc, 1)} kWh`, L + 8, T + 14);
 }
 
+function measurementDays() {
+  const d0 = d0For(model.lat), out = [];
+  for (let k = 0; k < 4; k++) { const n = Math.round(d0 + k * 365.25 / 4); out.push(((n - 1) % 365 + 365) % 365 + 1); }
+  return out;
+}
+function drawYearEnergy() {
+  const { g, w, h } = setupCanvas('yearEnergyChart');
+  if (!model) return;
+  const L = 56, R = 16, T = 16, B = 40, pw = w - L - R, ph = h - T - B;
+  const cum = []; let acc = 0;
+  for (let n = 1; n <= 365; n++) { acc += Math.max(0, evalSeries(model.E, theta(n, model.lat))); cum.push(acc); }
+  const yMax = niceMax(acc * 1.05), X = n => L + (n - 1) / 364 * pw, Y = v => T + ph - v / yMax * ph;
+  g.font = '12px system-ui,sans-serif'; g.strokeStyle = '#e1e4e8'; g.lineWidth = 1; g.fillStyle = '#5d6877'; g.textAlign = 'right';
+  const unit = yMax >= 5000 ? 1000 : 1;
+  for (let i = 0; i <= 5; i++) { const v = yMax * i / 5, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillText(fmt(v / unit, unit > 1 ? 1 : 0), L - 6, y + 4); }
+  g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(unit > 1 ? 'Cumulative energy (MWh)' : 'Cumulative energy (kWh)', 0, 0); g.restore();
+  const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'], starts = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+  g.textAlign = 'center';
+  starts.forEach((s0, i) => { g.strokeStyle = '#eef0f3'; g.beginPath(); g.moveTo(X(s0), T); g.lineTo(X(s0), T + ph); g.stroke(); g.fillText(months[i], X(s0 + 15), T + ph + 16); });
+  g.beginPath(); g.moveTo(X(1), Y(0)); cum.forEach((v, i) => g.lineTo(X(i + 1), Y(v))); g.lineTo(X(365), Y(0)); g.closePath();
+  g.fillStyle = 'rgba(184,134,11,.18)'; g.fill();
+  g.strokeStyle = '#b8860b'; g.lineWidth = 2.5; g.beginPath(); cum.forEach((v, i) => i ? g.lineTo(X(i + 1), Y(v)) : g.moveTo(X(1), Y(v))); g.stroke();
+  const dp = dateParts();
+  if (dp) { g.strokeStyle = '#b3261e'; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(dp.n), T); g.lineTo(X(dp.n), T + ph); g.stroke(); g.setLineDash([]); }
+  g.fillStyle = '#1d2430'; g.textAlign = 'left'; g.fillText(`Annual total = ${fmt(acc / 1000, 1)} MWh`, L + 8, T + 14);
+}
+
 function drawYear() {
   const { g, w, h } = setupCanvas('yearChart');
-  if (!model) return;
+  if (!model) { clearCanvas('yearEnergyChart'); return; }
+  drawYearEnergy();
   const L = 56, R = 56, T = 16, B = 40, pw = w - L - R, ph = h - T - B;
   const Es = [], Ps = [];
   for (let n = 1; n <= 365; n++) { const th = theta(n, model.lat); Es.push(Math.max(0, evalSeries(model.E, th))); Ps.push(Math.max(0, evalSeries(model.P, th))); }
@@ -453,6 +485,9 @@ function drawYear() {
   starts.forEach((s, i) => { g.strokeStyle = '#eef0f3'; g.beginPath(); g.moveTo(X(s), T); g.lineTo(X(s), T + ph); g.stroke(); g.fillText(months[i], X(s + 15), T + ph + 16); });
   const line = (arr, Y, col) => { g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); arr.forEach((v, i) => i ? g.lineTo(X(i + 1), Y(v)) : g.moveTo(X(1), Y(v))); g.stroke(); };
   line(Es, YE, '#b8860b'); line(Ps, YP, '#2a6fb0');
+  g.save(); g.strokeStyle = '#5d6877'; g.lineWidth = 1.3; g.setLineDash([2, 3]);
+  measurementDays().forEach(n => { g.beginPath(); g.moveTo(X(n), T); g.lineTo(X(n), T + ph); g.stroke(); });
+  g.restore();
   const dp = dateParts();
   if (dp) { g.strokeStyle = '#b3261e'; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(dp.n), T); g.lineTo(X(dp.n), T + ph); g.stroke(); g.setLineDash([]); }
   g.fillStyle = '#b8860b'; g.textAlign = 'left'; g.fillText('E(d) kWh (left axis)', L + 8, T + 14);
